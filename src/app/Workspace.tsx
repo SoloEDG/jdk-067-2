@@ -1,9 +1,8 @@
 import { roundLimit } from '../shared/clock';
 import { DivergencePanel } from '../features/echoes';
 import { Mission } from '../features/goals';
-import { RelayStatus } from '../features/mechanisms';
 import { Timeline } from '../features/recording';
-import { Board, station } from '../features/scene';
+import { ArrangementPanel, Board, CrackLog, WalkwayStatus, walkway } from '../features/scene';
 import { Controls } from './Controls';
 import { useRelay } from './useRelay';
 
@@ -25,34 +24,38 @@ export function Workspace() {
     <div className="game-layout">
       <section className="game-stage" aria-labelledby="stage-title">
         <header className="stage-head">
-          <div><h2 id="stage-title">{station.name}</h2><p>点选地板或用方向键移动 · 在信标旁按 E 互动</p></div>
+          <div><h2 id="stage-title">{walkway.name}</h2>
+            <p>点选地面或方向键移动 · 每拍 0.25 秒，板会随这一拍的载荷起伏</p></div>
           {recording && <span className={'recording-indicator ' + (running ? 'running' : '')}>
             {recording.paused ? '已暂停' : recording.edit ? '正在重录' : '正在录制'}
           </span>}
           {review && !recording && <span className="recording-indicator review">回放</span>}
         </header>
-        <Board level={station} world={world} active={active} route={route} interactive={running}
+        <Board level={walkway} world={world} active={active} route={route} interactive={running}
           onTile={point => dispatch({ type: 'route', point })} />
         <div className="map-legend">
           <span><i className="legend-player" />当前角色</span>
           <span><i className="legend-ghost" />过去分身</span>
-          <span><i className="legend-beacon" />信标</span>
+          <span><i className="legend-plank" />弹性板</span>
+          <span><i className="legend-bearing" />支点</span>
+          <span><i className="legend-water" />水面</span>
           <span><i className="legend-exit">↗</i>出口</span>
         </div>
-        <Controls active={active} world={world} total={tapes.length} recording={recording !== null}
+        <Controls world={world} total={tapes.length} recording={recording !== null}
           paused={recording?.paused ?? false} interval={recording?.edit?.interval}
           onStart={() => dispatch({ type: 'start' })} onPause={() => dispatch({ type: 'pause' })}
-          onWait={() => dispatch({ type: 'wait-out' })} onInteract={() => dispatch({ type: 'queue', action: 'interact' })}
-          onCancel={() => dispatch({ type: 'cancel-edit' })} />
+          onWait={() => dispatch({ type: 'wait-out' })} onCancel={() => dispatch({ type: 'cancel-edit' })} />
         <p className="message" aria-live="polite">{session.message}</p>
       </section>
       <aside className="console">
-        <Mission world={world} active={active} />
-        <RelayStatus world={world} active={active} />
+        <Mission world={world} />
+        <WalkwayStatus world={world} active={active} />
+        <CrackLog world={world} />
         <DivergencePanel divergences={divergences} canSeek={review !== null && recording === null}
           onSeek={tick => dispatch({ type: 'seek', tick })} />
       </aside>
     </div>
+    <ArrangementPanel />
     <Timeline tapes={tapes} live={recording?.turn.recorded ?? null}
       active={active} selected={review?.active ?? null} tick={world.tick} running={recording !== null}
       onSelect={id => dispatch({ type: 'select', id })} onSeek={tick => dispatch({ type: 'seek', tick })}

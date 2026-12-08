@@ -1,19 +1,20 @@
 import type { World } from '../../../shared/document';
+import { walkway } from '../../walkway/model/level';
 
-export function relayProgress(world: World) {
-  let last = 1;
-  for (const handoff of world.handoffs) {
-    if (handoff.from === last && handoff.to === last + 1) last++;
+export function hintForRound(world: World) {
+  if (world.blocks.length) return '有人踏向了已关闭的板：沿完好的板走，或换一种先后节奏。';
+  const first = world.firstCrack;
+  if (first) return `第 ${first.plank + 1} 块板已于第 ${first.tick} 拍开裂；旁边是水，只能另择时机或另走一趟。`;
+  if (world.planks.some(plank => plank.strain > 0)) {
+    return '挠度逐拍累加、卸载后逐拍回落；相邻两块板同拍落脚时，共用支点的两端载荷会叠加。';
   }
-  return last - 1;
+  return '让角色按先后错开上板，一次只压一块板，挠度就不会叠到裂纹阈值。';
 }
 
-const roundHints = [
-  '先到北侧信标旁，互动拾取。然后停在踏板 A 上，守住第一道闸门。',
-  '等分身 1 拾取信标，在它身旁互动接过信标，再去踏板 B。',
-  '在分身 2 身边接过信标，沿中间通道穿过双门，前往出口。',
-];
-
-export function hintForRound(round: number) {
-  return roundHints[round - 1];
+/** Planks still usable, in walking order: the完好路径 the party actually has. */
+export function clearedPath(world: World) {
+  return walkway.planks
+    .map((_, index) => index)
+    .filter(index => !world.planks[index].cracked)
+    .map(index => index + 1);
 }

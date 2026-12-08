@@ -10,7 +10,6 @@ const keyActions: Record<string, Action> = {
   arrowdown: 'down', s: 'down',
   arrowleft: 'left', a: 'left',
   arrowright: 'right', d: 'right',
-  e: 'interact',
 };
 
 export function useRelay() {
@@ -30,7 +29,7 @@ export function useRelay() {
       const action = keyActions[event.key.toLowerCase()];
       if (!action) return;
       event.preventDefault();
-      if (event.repeat && action === 'interact') return;
+      if (event.repeat) return;
       dispatch({ type: 'queue', action });
     };
     window.addEventListener('keydown', onKey);
@@ -43,9 +42,8 @@ export function useRelay() {
   const active = recording?.active ?? review?.active ?? 1;
   const turn = recording?.turn ?? (review && turns?.[review.tick]) ?? initialTurn(active);
   const divergences = recording ? turn.divergences : (turns?.at(-1)?.divergences ?? []);
-  let current = turn.world.actors[active - 1].position;
+  let current = turn.world.actors[active - 1]?.position ?? turn.world.actors[0].position;
   const route = (recording?.queue ?? []).flatMap(action => {
-    if (action === 'wait' || action === 'interact') return [];
     current = addDirection(current, action as Direction);
     return [current];
   });

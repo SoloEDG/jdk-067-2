@@ -15,7 +15,7 @@ export function firstDivergence(
 }
 
 function outcomeKey(outcome: Outcome) {
-  if (outcome.kind === 'take') return outcome.kind + ':' + outcome.from;
-  if (outcome.kind === 'gate') return outcome.kind + ':' + outcome.gate;
+  if (outcome.kind === 'move') return 'move:' + outcome.plank;
+  if (outcome.kind === 'blocked') return 'blocked:' + outcome.reason;
   return outcome.kind;
 }

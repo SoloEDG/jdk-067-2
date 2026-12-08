@@ -4,14 +4,11 @@ import type { Divergence } from '../lib/divergence';
 
 function describe(outcome: Outcome) {
   switch (outcome.kind) {
-    case 'take': return '从分身 ' + outcome.from + ' 接到信标';
-    case 'gate': return '被闸门 ' + outcome.gate + ' 挡住';
-    case 'wall': return '碰到墙壁';
-    case 'miss': return '没有接到信标';
-    case 'pick': return '拾取地面信标';
-    case 'drop': return '放下信标';
-    case 'move': return '前进一格';
+    case 'move': return outcome.plank === null ? '在岸上移动' : `走上第 ${outcome.plank + 1} 块板`;
+    case 'evacuate': return '走出走道';
+    case 'blocked': return outcome.reason === 'closed' ? '踩上已关闭的板，受阻' : '被挡住';
     case 'wait': return '原地等待';
+    case 'done': return '已撤离';
   }
 }
 

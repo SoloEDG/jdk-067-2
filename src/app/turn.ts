@@ -1,46 +1,40 @@
-import type { Action, Actor, Frame, Tape, World } from '../shared/document';
-import { addDirection } from '../shared/grid';
+import type { Action, Frame, Tape, World } from '../shared/document';
 import { recordedAction, firstDivergence, type Divergence } from '../features/echoes';
-import { reachedExit } from '../features/goals';
-import { gatePower, interactWithBeacon } from '../features/mechanisms';
-import { obstruction, station } from '../features/scene';
+import { initialWorld, step } from '../features/walkway/lib/simulate';
+import { walkway } from '../features/walkway/model/level';
 
 export type Turn = Readonly<{
   world: World;
+  /** Frames produced by the live (unrecorded) actor this beat. */
   recorded: readonly Frame[];
   divergences: readonly Divergence[];
 }>;
 
 export function initialTurn(active: number): Turn {
-  const actors = Array.from({ length: active }, (_, index) => ({ id: index + 1, position: station.spawn }));
-  return {
-    world: {
-      tick: 0, actors, beacon: { position: station.beacon },
-      gates: { A: false, B: false }, handoffs: [], won: false,
-    },
-    recorded: [],
-    divergences: [],
-  };
+  return { world: initialWorld(active), recorded: [], divergences: [] };
 }
 
+/**
+ * One beat. Every actor with a past tape replays its recorded action; the live
+ * actor follows the commanded action. The beat resolves all actors together, so
+ * the live actor's landing can share a bearing with a replaying actor.
+ */
 export function advanceTurn(previous: Turn, past: readonly Tape[], action: Action, reference?: Tape): Turn {
-  let world = { ...previous.world, tick: previous.world.tick + 1 };
+  const actions: Action[] = previous.world.actors.map((_, index) =>
+    past[index] ? recordedAction(past[index], previous.world.tick) : action);
+  const beat = step(walkway, previous.world, actions);
   const divergences = [...previous.divergences];
-  let recorded = previous.recorded;
-  for (const actor of world.actors) {
-    const tape = past[actor.id - 1];
-    const { after, frame } = act(world, actor, tape ? recordedAction(tape, world.tick - 1) : action);
-    world = after;
-    if (!tape) recorded = [...recorded, frame];
-    const baseline = tape ?? reference;
-    if (baseline && !divergences.some(entry => entry.actor === actor.id)) {
-      const difference = firstDivergence(baseline, world.tick, frame);
+
+  beat.frames.forEach((frame, index) => {
+    const baseline = past[index] ?? reference;
+    if (baseline && !divergences.some(entry => entry.actor === frame.actor)) {
+      const difference = firstDivergence(baseline, beat.world.tick, frame);
       if (difference) divergences.push(difference);
     }
-  }
-  const live = world.actors.length;
-  world = { ...world, won: world.won || reachedExit(station, world, live) };
-  return { world, recorded, divergences };
+  });
+
+  const recorded = previous.recorded.concat(beat.frames.filter((_, index) => !past[index]));
+  return { world: beat.world, recorded, divergences };
 }
 
 export function runActions(past: readonly Tape[], actions: readonly Action[], reference?: Tape): Turn[] {
@@ -49,20 +43,4 @@ export function runActions(past: readonly Tape[], actions: readonly Action[], re
     turns.push(advanceTurn(turns[turns.length - 1], past, action, reference));
   }
   return turns;
-}
-
-function act(world: World, actor: Actor, action: Action): { after: World; frame: Frame } {
-  if (action === 'wait') return { after: world, frame: { action, position: actor.position, outcome: { kind: 'wait' } } };
-  if (action === 'interact') {
-    const result = interactWithBeacon(world, actor);
-    return { after: result.world, frame: { action, position: actor.position, outcome: result.outcome } };
-  }
-  const target = addDirection(actor.position, action);
-  const blocked = obstruction(station, world.gates, target);
-  if (blocked) return { after: world, frame: { action, position: actor.position, outcome: blocked } };
-  const actors = world.actors.map(other => other.id === actor.id ? { ...other, position: target } : other);
-  return {
-    after: { ...world, actors, gates: gatePower(station, actors) },
-    frame: { action, position: target, outcome: { kind: 'move' } },
-  };
 }

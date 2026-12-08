@@ -1,16 +1,20 @@
 import type { World } from '../../../shared/document';
-import { hintForRound, relayProgress } from '../model/objectives';
+import { clearedPath, hintForRound } from '../model/objectives';
 
-export function Mission({ world, active }: { world: World; active: number }) {
+export function Mission({ world }: { world: World }) {
+  const open = clearedPath(world);
   return <section className="mission" aria-labelledby="mission-title">
-    <h2 id="mission-title">撤离目标</h2>
-    <p>{hintForRound(active)}</p>
+    <h2 id="mission-title">走道目标</h2>
+    <p>{hintForRound(world)}</p>
     <div className="objective-progress">
-      <span>完成两次交接</span><strong data-testid="handoff-count">{relayProgress(world)} / 2</strong>
+      <span>仍可通行的板</span>
+      <strong data-testid="open-planks">{open.join(' · ') || '全部关闭'}</strong>
     </div>
     <div className="objective-progress">
-      <span>携带信标抵达出口</span>
-      <strong data-testid="result" className={world.won ? 'powered' : ''}>{world.won ? '通关成功' : '待完成'}</strong>
+      <span>按实际走过的完好路径</span>
+      <strong data-testid="result" className={world.cleared ? 'powered' : ''}>
+        {world.cleared ? '全员走通' : '尚未走通'}
+      </strong>
     </div>
   </section>;
 }

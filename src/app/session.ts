@@ -1,7 +1,7 @@
 import type { Action, Point, Tape } from '../shared/document';
 import { roundLimit, roundTicks } from '../shared/clock';
 import { makeTape, replaceInterval, type Interval } from '../features/recording';
-import { routeTo, station } from '../features/scene';
+import { routeTo } from '../features/walkway/lib/route';
 import { advanceTurn, initialTurn, runActions, type Turn } from './turn';
 
 type Editing = Readonly<{ tape: Tape; interval: Interval }>;
@@ -30,8 +30,11 @@ export function sessionReducer(session: Session, command: Command): Session {
     case 'start': {
       const active = session.tapes.length + 1;
       if (recording || active > roundLimit) return session;
-      return { ...session, recording: { active, turn: initialTurn(active), queue: [], paused: false },
-        review: null, message: '' };
+      return {
+        ...session,
+        recording: { active, turn: initialTurn(active), queue: [], paused: false },
+        review: null, message: active > 1 ? '上一轮的分身会按录制重放，注意别让同拍落脚压裂共用支点。' : '',
+      };
     }
     case 'cancel-edit':
       if (!recording?.edit) return session;
@@ -44,10 +47,13 @@ export function sessionReducer(session: Session, command: Command): Session {
         : session;
     case 'route': {
       if (!recording || recording.paused) return session;
-      const world = recording.turn.world;
-      const actor = world.actors[recording.active - 1];
-      const path = routeTo(station, world.gates, actor.position, command.point);
-      if (!path) return { ...session, recording: { ...recording, queue: [] }, message: '路线受阻。请等分身开启闸门。' };
+      const actor = recording.turn.world.actors[recording.active - 1];
+      if (actor.state === 'evacuated') return { ...session, message: '本轮角色已撤离，请等待本轮结束。' };
+      const path = routeTo(recording.turn.world, actor.position, command.point);
+      if (!path) {
+        return { ...session, recording: { ...recording, queue: [] },
+          message: '那条路已中断：前方板已开裂关闭。' };
+      }
       return { ...session, recording: { ...recording, queue: path }, message: '' };
     }
     case 'tick':
@@ -87,10 +93,11 @@ export function reviewTurns(tapes: readonly Tape[], active: number) {
 function nextTick(session: Session, recording: Recording): Session {
   const past = session.tapes.slice(0, recording.active - 1);
   const turn = advanceTurn(recording.turn, past, recording.queue[0] ?? 'wait');
-  const outcome = turn.recorded.at(-1)?.outcome.kind;
   const stop = recording.edit?.interval.end ?? roundTicks;
+  // A blocked or completed step ends the queued path; the actor stays put after that.
+  const stopped = turn.recorded.some(frame => frame.outcome.kind === 'blocked' || frame.outcome.kind === 'evacuate');
   if (turn.world.tick < stop) {
-    const queue = outcome === 'gate' || outcome === 'wall' ? [] : recording.queue.slice(1);
+    const queue = stopped ? [] : recording.queue.slice(1);
     return { ...session, recording: { ...recording, turn, queue } };
   }
 
@@ -105,6 +112,9 @@ function nextTick(session: Session, recording: Recording): Session {
   tapes[recording.active - 1] = tape;
   return {
     tapes, recording: null, review: { active: tapes.length, tick: roundTicks },
-    message: recording.edit ? '已替换选段，并重新回放后续分身。' : '本轮已保存。',
+    message: recording.edit ? '已替换选段，并重新回放后续分身。'
+      : tape.frames.some(frame => frame.outcome.kind === 'blocked')
+        ? '本轮已保存，但录制中有一拍被已关闭的板挡下。'
+        : '本轮已保存。',
   };
 }
